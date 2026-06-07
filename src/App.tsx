@@ -726,6 +726,7 @@ export default function App() {
       <AssistantChat
         activeTopicContext={chatFocusContext}
         onClearTopicContext={() => setChatFocusContext(null)}
+        settings={settings}
       />
     </div>
   );

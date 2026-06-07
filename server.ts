@@ -354,20 +354,38 @@ Gib die Antwort exakt im geforderten JSON-Schema zurück.`;
   // Proxy to Ollama Generation API
   app.post("/api/ollama/chat", async (req, res) => {
     try {
-      const { ollamaUrl, model, prompt, systemPrompt } = req.body;
-      if (!ollamaUrl || !model || !prompt) {
+      const { ollamaUrl, model, prompt, systemPrompt, history } = req.body;
+      if (!ollamaUrl || !model) {
         return res.status(400).json({ error: "Missing configuration fields for Ollama chat." });
+      }
+      if (!prompt && (!history || history.length === 0)) {
+        return res.status(400).json({ error: "Prompt or history is required." });
       }
 
       const cleanUrl = ollamaUrl.endsWith("/") ? ollamaUrl.slice(0, -1) : ollamaUrl;
       const targetUrl = `${cleanUrl}/api/chat`;
 
+      const messages: any[] = [];
+      if (systemPrompt) {
+        messages.push({ role: "system", content: systemPrompt });
+      }
+
+      if (history && Array.isArray(history) && history.length > 0) {
+        messages.push(
+          ...history
+            .filter((msg: any) => msg && typeof msg.text === "string" && msg.text.trim().length > 0)
+            .map((msg: any) => ({
+              role: msg.sender === "user" ? "user" : "assistant",
+              content: msg.text
+            }))
+        );
+      } else if (prompt) {
+        messages.push({ role: "user", content: prompt });
+      }
+
       const payload = {
         model: model,
-        messages: [
-          ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
-          { role: "user", content: prompt }
-        ],
+        messages,
         stream: false
       };
 

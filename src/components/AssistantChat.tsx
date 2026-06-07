@@ -17,6 +17,7 @@ import {
   ShieldAlert
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { Settings } from "../types";
 
 interface ChatMessage {
   id: string;
@@ -36,10 +37,12 @@ export interface TopicContext {
 
 export function AssistantChat({
   activeTopicContext,
-  onClearTopicContext
+  onClearTopicContext,
+  settings
 }: {
   activeTopicContext?: TopicContext | null;
   onClearTopicContext?: () => void;
+  settings: Settings;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -157,18 +160,28 @@ export function AssistantChat({
       - Präsentiere Befehle oder Konfigurationsauszüge blockweise in formatierten Code-Blöcken.
       - Gestalte Erklärungen anschaulich, motivierend, hilfsbereit und verständlich.`;
 
-      const response = await fetch("/api/gemini/chat", {
+      const useOllama = settings?.useOllamaForAI;
+      const response = await fetch(useOllama ? "/api/ollama/chat" : "/api/gemini/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          history: updatedMessages, // Send the full history so Gemini has conversational context!
-          systemInstruction
-        })
+        body: JSON.stringify(
+          useOllama
+            ? {
+                ollamaUrl: settings.ollamaUrl,
+                model: settings.selectedOllamaModel || "llama3",
+                systemPrompt: systemInstruction,
+                history: updatedMessages
+              }
+            : {
+                history: updatedMessages,
+                systemInstruction
+              }
+        )
       });
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || "Konnte Antwort nicht abrufen. Prüfen Sie Ihren API Key.");
+        throw new Error(errorData.error || "Konnte Antwort nicht abrufen.");
       }
 
       const data = await response.json();
@@ -185,10 +198,13 @@ export function AssistantChat({
       console.error("Chat request failed:", err);
       setErrorStatus(err.message || "Kommunikationsfehler mit der KI");
       
+      const isOllama = settings?.useOllamaForAI;
       const botErrorMsg: ChatMessage = {
         id: `msg-err-${Date.now()}`,
         sender: "bot",
-        text: `⚠️ **Verbindungsfehler**: ${err.message || "Es konnte keine Verbindung aufgebaut werden."}\n\nBitte prüfen Sie im Bedienfeld unter *Settings*, ob Ihr **GEMINI_API_KEY** korrekt gesetzt ist.`,
+        text: isOllama
+          ? `⚠️ **Verbindungsfehler**: ${err.message || "Es konnte keine Verbindung aufgebaut werden."}\n\nBitte prüfen Sie im Bedienfeld unter *System-Optionen*, ob Ihr lokaler Ollama-Server läuft und die API-Adresse **${settings.ollamaUrl}** erreichbar ist.`
+          : `⚠️ **Verbindungsfehler**: ${err.message || "Es konnte keine Verbindung aufgebaut werden."}\n\nBitte prüfen Sie im Bedienfeld unter *System-Optionen*, ob Ihr **GEMINI_API_KEY** korrekt gesetzt ist.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
       setMessages((prev) => [...prev, botErrorMsg]);
@@ -327,7 +343,9 @@ export function AssistantChat({
                     FISI-Lehrcoach
                     <span className="text-[9px] bg-blue-600/20 text-blue-400 px-1.5 py-0.2 rounded border border-blue-500/30">IHK</span>
                   </h3>
-                  <p className="text-[9.5px] text-slate-400 font-medium">Herr Wagner · Stets hilfsbereit</p>
+                  <p className="text-[9.5px] text-slate-400 font-medium">
+                    Herr Wagner · {settings?.useOllamaForAI ? `Ollama (${settings.selectedOllamaModel || "llama3"})` : "Gemini 3.5"}
+                  </p>
                 </div>
               </div>
 
